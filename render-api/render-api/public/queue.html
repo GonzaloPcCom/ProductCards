@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Cola de Cards — PcComponentes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{
+  --red:#BF0019; --orange:#FF6000; --text:#1A1A1A;
+  --gray:#8A8A8A; --border:#E2E2E2; --bg:#F0F0F2;
+  --surface:#fff; --sidebar:#FAFAFA;
+  --pending:#FFF3CD; --pending-text:#856404;
+  --validated:#D4EDDA; --validated-text:#155724;
+  --discarded:#F8D7DA; --discarded-text:#721C24;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* ===== TOP BAR ===== */
+.topbar{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:12px;flex-shrink:0;}
+.topbar h1{font-size:15px;font-weight:bold;}
+.topbar .spacer{flex:1;}
+.tb-btn{border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:6px 14px;font-size:13px;font-family:Arial;cursor:pointer;}
+.tb-btn:hover{background:var(--bg);}
+.tb-btn.primary{background:var(--text);color:#fff;border-color:var(--text);}
+.tb-btn.primary:hover{opacity:.88;}
+.tb-btn.orange{background:var(--orange);color:#fff;border-color:var(--orange);}
+
+/* ===== MAIN ===== */
+.main{display:flex;flex:1;overflow:hidden;}
+
+/* ===== SIDEBAR ===== */
+.sidebar{width:220px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto;}
+.sidebar-section{padding:12px 14px 6px;font-size:11px;font-weight:bold;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;}
+.envio-item{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;border-radius:0;font-size:13px;border-left:3px solid transparent;}
+.envio-item:hover{background:#EDEDED;}
+.envio-item.active{background:#EDEDED;border-left-color:var(--orange);font-weight:bold;}
+.envio-item .envio-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.envio-item .envio-count{font-size:11px;color:var(--gray);background:var(--border);border-radius:10px;padding:1px 7px;}
+.envio-item .envio-count.has-pending{background:var(--pending);color:var(--pending-text);}
+.sidebar-add{padding:10px 14px;}
+.sidebar-add button{width:100%;border:1px dashed var(--border);background:transparent;border-radius:6px;padding:7px;font-size:12px;font-family:Arial;cursor:pointer;color:var(--gray);}
+.sidebar-add button:hover{background:var(--bg);}
+
+/* ===== CONTENT ===== */
+.content{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.content-header{padding:16px 20px 12px;border-bottom:1px solid var(--border);background:var(--surface);display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.content-header h2{font-size:16px;font-weight:bold;}
+.filter-tabs{display:flex;gap:4px;margin-left:auto;}
+.filter-tab{border:none;background:transparent;padding:5px 12px;border-radius:20px;font-size:12px;font-family:Arial;cursor:pointer;color:var(--gray);}
+.filter-tab.active{background:var(--text);color:#fff;}
+.cards-grid{flex:1;overflow-y:auto;padding:20px;display:flex;flex-wrap:wrap;gap:16px;align-content:flex-start;}
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--gray);gap:12px;}
+.empty-state p{font-size:14px;}
+
+/* ===== CARD THUMBNAIL ===== */
+.card-thumb{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;transition:box-shadow .15s;width:200px;}
+.card-thumb:hover{box-shadow:0 2px 12px rgba(0,0,0,.1);}
+.card-thumb-img{height:110px;background:var(--bg);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;}
+.card-thumb-img img{max-width:90%;max-height:90%;object-fit:contain;}
+.card-thumb-body{padding:10px;}
+.card-thumb-title{font-size:12px;font-weight:bold;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:6px;height:32px;}
+.card-thumb-price{font-size:16px;font-weight:bold;color:var(--red);}
+.card-thumb-footer{display:flex;align-items:center;justify-content:space-between;margin-top:6px;}
+.status-badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:bold;}
+.status-pending{background:var(--pending);color:var(--pending-text);}
+.status-validated{background:var(--validated);color:var(--validated-text);}
+.status-discarded{background:var(--discarded);color:var(--discarded-text);}
+.card-thumb-format{font-size:10px;color:var(--gray);}
+
+/* ===== REVIEW PANEL ===== */
+.review-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;align-items:center;justify-content:center;}
+.review-overlay.open{display:flex;}
+.review-panel{background:var(--surface);border-radius:12px;width:900px;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;}
+.review-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;}
+.review-header h3{font-size:15px;font-weight:bold;flex:1;}
+.review-close{border:none;background:transparent;font-size:20px;cursor:pointer;color:var(--gray);line-height:1;}
+.review-body{display:flex;flex:1;overflow:hidden;}
+.review-preview{width:340px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:12px;flex-shrink:0;overflow-y:auto;}
+.preview-label{font-size:11px;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;}
+.preview-mount-wrap{transform-origin:top center;}
+.review-form-area{flex:1;overflow-y:auto;padding:20px;}
+.form-section{font-size:11px;font-weight:bold;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border);}
+.form-section:first-child{margin-top:0;}
+.frow{display:flex;gap:10px;margin-bottom:10px;}
+.frow .fcol{flex:1;min-width:0;}
+.frow label{display:block;font-size:11px;font-weight:bold;margin-bottom:3px;color:var(--text);}
+.frow input,.frow select{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:Arial;}
+.frow input:focus,.frow select:focus{outline:none;border-color:var(--orange);}
+.review-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.btn-validate{background:var(--text);color:#fff;border:none;border-radius:6px;padding:9px 22px;font-size:14px;font-family:Arial;font-weight:bold;cursor:pointer;}
+.btn-validate:hover{opacity:.88;}
+.btn-discard{border:1px solid var(--border);background:transparent;border-radius:6px;padding:9px 16px;font-size:14px;font-family:Arial;cursor:pointer;}
+.btn-discard:hover{background:var(--bg);}
+.btn-download-single{border:1px solid var(--orange);color:var(--orange);background:transparent;border-radius:6px;padding:9px 16px;font-size:14px;font-family:Arial;cursor:pointer;margin-left:auto;}
+.btn-download-single:hover{background:#FFF5F0;}
+
+/* ===== MODAL NUEVO ENVÍO ===== */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;align-items:center;justify-content:center;}
+.modal-overlay.open{display:flex;}
+.modal-box{background:var(--surface);border-radius:10px;padding:24px;width:380px;}
+.modal-box h3{font-size:15px;font-weight:bold;margin-bottom:16px;}
+.modal-box input{width:100%;padding:9px;border:1px solid var(--border);border-radius:6px;font-size:14px;font-family:Arial;margin-bottom:14px;}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;}
+
+/* ===== ADD CARD MODAL ===== */
+.add-card-modal{width:560px;}
+.add-card-modal .frow input,.add-card-modal .frow select{font-size:12px;}
+
+/* ===== CARD ENGINE STYLES ===== */
+.card{background:#FFF;border-radius:16px;box-shadow:0px 4px 4px 0px rgba(0,0,0,0.25);position:relative;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:var(--text);}
+.card.no-shadow{box-shadow:none;}
+.card.vertical{width:300px;height:400px;padding:16px;display:flex;flex-direction:column;}
+.v-image-zone{height:205px;display:flex;align-items:center;justify-content:center;position:relative;}
+.v-image-zone img{max-width:100%;max-height:100%;object-fit:contain;}
+.v-pill-zone{height:26px;margin-top:8px;display:flex;align-items:center;}
+.v-pill{border:1px solid var(--text);border-radius:4.17px;padding:5px 12px;font-size:13px;color:var(--text);white-space:nowrap;display:inline-flex;align-items:center;}
+.v-title{margin-top:0;font-size:21px;font-weight:bold;line-height:1.22;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:52px;}
+.v-rating{margin-top:6px;display:flex;align-items:center;gap:6px;font-size:17px;color:var(--text);}
+.v-rating .star{color:#FFB400;font-size:18px;}
+.v-rating .count{color:var(--gray);font-size:13px;}
+.v-min-historico{font-size:13px;font-weight:bold;color:var(--red);margin-top:10px;}
+.v-price-row{display:flex;align-items:center;justify-content:space-between;margin-top:12px;}
+.v-price-info{display:flex;align-items:center;gap:8px;}
+.v-price-left{display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
+.badge-discount{background:var(--red);color:#fff;font-weight:bold;font-size:13px;padding:3px 7px;border-radius:5px;line-height:1;}
+.old-price{color:var(--gray);font-size:15px;text-decoration:line-through;}
+.new-price{color:var(--red);font-weight:bold;font-size:38px;line-height:1;}
+.new-price .cents{font-size:21px;}
+.cta{width:38px;height:38px;min-width:38px;border-radius:50%;background:var(--orange);color:#fff;font-size:22px;font-weight:bold;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.energy-logo{position:absolute;top:0;right:0;width:36px;height:auto;}
+.promo-badge{position:absolute;top:10px;left:-6px;background:var(--orange);color:#fff;font-size:11px;font-weight:bold;padding:4px 12px 4px 14px;border-radius:0 4px 4px 0;letter-spacing:.3px;}
+.card.horizontal{width:650px;height:220px;padding:20px;display:flex;align-items:center;gap:18px;}
+.h-image-zone{width:190px;height:180px;flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;}
+.h-image-zone img{max-width:100%;max-height:100%;object-fit:contain;}
+.h-content{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;}
+.h-pill{align-self:flex-start;border:1px solid var(--text);border-radius:4.17px;padding:5px 12px;font-size:14px;color:var(--text);white-space:nowrap;}
+.h-title{font-size:20px;font-weight:bold;line-height:1.28;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.h-rating{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--text);}
+.h-rating .star{color:#FFB400;font-size:16px;}
+.h-rating .count{color:var(--gray);}
+.h-min-historico{font-size:14px;font-weight:bold;color:var(--red);}
+.h-price-info{display:flex;align-items:center;gap:8px;}
+.h-discount-line{display:flex;align-items:center;gap:8px;}
+.h-new-price{color:var(--red);font-weight:bold;font-size:30px;line-height:1;}
+.h-new-price .cents{font-size:17px;}
+.h-cta-col{flex-shrink:0;display:flex;align-items:flex-end;justify-content:center;align-self:stretch;}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <h1>Cola de Cards — PcComponentes</h1>
+  <div class="spacer"></div>
+  <span id="topbar-stats" style="font-size:12px;color:var(--gray);"></span>
+  <button class="tb-btn" onclick="openAddCardModal()">+ Añadir card</button>
+  <button class="tb-btn orange" id="exportEnvioBtn" onclick="exportEnvio()" style="display:none;">⬇ Exportar envío</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-section">Envíos</div>
+    <div class="envio-item active" data-id="all" onclick="selectGroup('all')">
+      <span class="envio-name">Todas las cards</span>
+      <span class="envio-count" id="count-all">0</span>
+    </div>
+    <div class="envio-item" data-id="ungrouped" onclick="selectGroup('ungrouped')">
+      <span class="envio-name">Sin grupo</span>
+      <span class="envio-count" id="count-ungrouped">0</span>
+    </div>
+    <div id="envios-list"></div>
+    <div class="sidebar-add">
+      <button onclick="openNuevoEnvioModal()">+ Nuevo envío</button>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+    <div class="content-header">
+      <h2 id="group-title">Todas las cards</h2>
+      <div class="filter-tabs">
+        <button class="filter-tab active" onclick="setFilter('all',this)">Todas</button>
+        <button class="filter-tab" onclick="setFilter('pending',this)">Pendientes</button>
+        <button class="filter-tab" onclick="setFilter('validated',this)">Validadas</button>
+        <button class="filter-tab" onclick="setFilter('discarded',this)">Descartadas</button>
+      </div>
+    </div>
+    <div class="cards-grid" id="cards-grid"></div>
+  </div>
+</div>
+
+<!-- REVIEW PANEL OVERLAY -->
+<div class="review-overlay" id="reviewOverlay">
+  <div class="review-panel">
+    <div class="review-header">
+      <h3 id="review-title">Revisando card</h3>
+      <span id="review-nav" style="font-size:12px;color:var(--gray);"></span>
+      <button class="review-close" onclick="closeReview()">✕</button>
+    </div>
+    <div class="review-body">
+      <div class="review-preview">
+        <span class="preview-label">Preview</span>
+        <div id="review-preview-mount"></div>
+        <div style="font-size:11px;color:var(--gray);text-align:center;" id="review-id-label"></div>
+      </div>
+      <div id="review-cdn-info" style="display:none;padding:8px 20px;background:#FFF5F0;border-bottom:1px solid var(--border);"></div>
+      <div class="review-form-area">
+        <div class="form-section">Imagen</div>
+        <div class="frow">
+          <div class="fcol">
+            <label>URL de imagen</label>
+            <input type="text" id="r-imageUrl" placeholder="https://...">
+          </div>
+        </div>
+        <div class="form-section">Producto</div>
+        <div class="frow">
+          <div class="fcol" style="flex:2;">
+            <label>Título</label>
+            <input type="text" id="r-title">
+          </div>
+          <div class="fcol">
+            <label>Formato</label>
+            <select id="r-format">
+              <option value="vertical">Vertical</option>
+              <option value="horizontal">Horizontal</option>
+            </select>
+          </div>
+        </div>
+        <div class="frow">
+          <div class="fcol"><label>Nota (ej. 4,7/5)</label><input type="text" id="r-ratingValue"></div>
+          <div class="fcol"><label>Nº opiniones</label><input type="text" id="r-ratingCount"></div>
+        </div>
+        <div class="form-section">Precios</div>
+        <div class="frow">
+          <div class="fcol"><label>Precio final (€)</label><input type="number" step="0.01" id="r-priceNew"></div>
+          <div class="fcol"><label>Precio anterior (€)</label><input type="number" step="0.01" id="r-priceOld"></div>
+          <div class="fcol"><label>Descuento %</label><input type="number" id="r-discountPct"></div>
+        </div>
+        <div class="form-section">Badges y extras</div>
+        <div class="frow">
+          <div class="fcol"><label>Pill informativa</label><input type="text" id="r-pill"></div>
+          <div class="fcol"><label>Badge promo</label><input type="text" id="r-promoBadge"></div>
+        </div>
+        <div class="frow">
+          <div class="fcol">
+            <label>Eficiencia energética</label>
+            <select id="r-energyClass">
+              <option value="">— ninguna —</option>
+              <option>A</option><option>B</option><option>C</option>
+              <option>D</option><option>E</option><option>F</option><option>G</option>
+            </select>
+          </div>
+          <div class="fcol">
+            <label>Mínimo histórico</label>
+            <select id="r-minHistorico"><option value="0">No</option><option value="1">Sí</option></select>
+          </div>
+          <div class="fcol">
+            <label>Sombra</label>
+            <select id="r-shadow"><option value="1">Sí</option><option value="0">No</option></select>
+          </div>
+        </div>
+        <div class="form-section">Colores</div>
+        <div class="frow">
+          <div class="fcol">
+            <label>Color badge promo</label>
+            <select id="r-promoBadgeColor">
+              <option value="#FF6000">Naranja</option>
+              <option value="#BF0019">Rojo</option>
+              <option value="#170453">Azul corporativo</option>
+            </select>
+          </div>
+          <div class="fcol">
+            <label>Color pill</label>
+            <select id="r-pillColor">
+              <option value="#1A1A1A">Negro</option>
+              <option value="#FF6000">Naranja</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="review-footer">
+      <button class="btn-validate" onclick="validateCard()">✓ Validar</button>
+      <button class="btn-discard" onclick="discardCard()">Descartar</button>
+      <button class="btn-download-single" onclick="downloadSingle()">⬇ Descargar PNG</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL NUEVO ENVÍO -->
+<div class="modal-overlay" id="nuevoEnvioModal">
+  <div class="modal-box">
+    <h3>Nuevo envío</h3>
+    <input type="text" id="nuevoEnvioName" placeholder="Nombre del envío (ej. Black Friday Email 1)">
+    <div class="modal-actions">
+      <button class="tb-btn" onclick="closeNuevoEnvioModal()">Cancelar</button>
+      <button class="tb-btn primary" onclick="crearEnvio()">Crear</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL AÑADIR CARD -->
+<div class="modal-overlay" id="addCardModal">
+  <div class="modal-box add-card-modal">
+    <h3>Añadir card a la cola</h3>
+    <div class="frow">
+      <div class="fcol" style="flex:2;">
+        <label>Título del producto *</label>
+        <input type="text" id="ac-title" placeholder="MacBook Air M5 13&quot; 512GB...">
+      </div>
+      <div class="fcol">
+        <label>Formato</label>
+        <select id="ac-format"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option></select>
+      </div>
+    </div>
+    <div class="frow">
+      <div class="fcol"><label>Precio final (€)</label><input type="number" step="0.01" id="ac-priceNew" placeholder="999"></div>
+      <div class="fcol"><label>Precio anterior (€)</label><input type="number" step="0.01" id="ac-priceOld" placeholder=""></div>
+      <div class="fcol"><label>Descuento %</label><input type="number" id="ac-discountPct" placeholder=""></div>
+    </div>
+    <div class="frow">
+      <div class="fcol"><label>URL imagen</label><input type="text" id="ac-imageUrl" placeholder="https://..."></div>
+      <div class="fcol"><label>ID / SKU producto</label><input type="text" id="ac-productId" placeholder="10897454"></div>
+    </div>
+    <div class="frow">
+      <div class="fcol">
+        <label>Asignar a envío (opcional)</label>
+        <select id="ac-envio"><option value="">— Sin grupo —</option></select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="tb-btn" onclick="closeAddCardModal()">Cancelar</button>
+      <button class="tb-btn primary" onclick="addCard()">Añadir a la cola</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== CONFIG =====
+const API_KEY = localStorage.getItem('pcc_api_key') || '';
+function apiHeaders(){ return {'Content-Type':'application/json','X-API-Key':API_KEY}; }
+
+// ===== ESTADO =====
+let currentGroup = 'all';
+let currentFilter = 'all';
+let reviewingCardId = null;
+let reviewImageCache = null;
+let dbCards = [];
+let dbEnvios = [];
+
+// ===== CARD ENGINE =====
+function formatPrice(v){
+  const p = v.toFixed(2).split('.');
+  return {intPart:p[0], cents:p[1], showCents:p[1]!=='00'};
+}
+function formatOldPrice(v){
+  const p = v.toFixed(2).split('.');
+  return p[1]==='00' ? p[0]+'€' : p[0]+','+p[1]+'€';
+}
+function placeholderImg(label){
+  const s=`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="220"><rect width="100%" height="100%" fill="#F0F0F2"/><text x="50%" y="50%" font-family="Arial" font-size="13" fill="#aaa" text-anchor="middle" dominant-baseline="middle">${label||'Producto'}</text></svg>`;
+  return 'data:image/svg+xml;base64,'+btoa(s);
+}
+function renderCard(data, mountEl){
+  const showDiscount = data.discountPct && data.discountPct >= 1 && data.priceOld;
+  const priceFmt = formatPrice(data.priceNew||0);
+  const newPriceHTML = priceFmt.showCents
+    ? `${priceFmt.intPart}<span class="cents">,${priceFmt.cents}€</span>`
+    : `${priceFmt.intPart}<span class="cents">€</span>`;
+  const promo = data.promoBadgeColor||'#FF6000';
+  const pill = data.pillColor||'#1A1A1A';
+  const img = data.image || placeholderImg(data.title);
+  const card = document.createElement('div');
+  card.className = 'card '+(data.format||'vertical');
+  if(data.shadow===false) card.classList.add('no-shadow');
+  if((data.format||'vertical')==='vertical'){
+    card.innerHTML=`
+      <div class="v-image-zone">
+        ${data.energyClass?`<img class="energy-logo" src="https://cdn.pccomponentes.com/img/logos-icon/efficiency/${data.energyClass.toLowerCase()}.svg" alt="">`:``}
+        ${data.promoBadge?`<div class="promo-badge" style="background:${promo};">${data.promoBadge}</div>`:''}
+        <img src="${img}" alt="">
+      </div>
+      <div class="v-pill-zone">${data.pill?`<div class="v-pill" style="border-color:${pill};color:${pill};">${data.pill}</div>`:''}</div>
+      <div class="v-title">${data.title||''}</div>
+      ${data.rating?`<div class="v-rating"><span class="star">★</span><span>${data.rating.value}</span><span class="count">(${data.rating.count} opiniones)</span></div>`:''}
+      ${data.minHistorico?`<div class="v-min-historico">Mínimo histórico</div>`:''}
+      <div class="v-price-row"><div class="v-price-info">
+        ${showDiscount?`<div class="v-price-left"><span class="badge-discount">-${data.discountPct}%</span><span class="old-price">${formatOldPrice(data.priceOld)}</span></div>`:''}
+        <div class="new-price">${newPriceHTML}</div>
+      </div><div class="cta">+</div></div>`;
+  } else {
+    card.innerHTML=`
+      <div class="h-image-zone">
+        ${data.energyClass?`<img class="energy-logo" src="https://cdn.pccomponentes.com/img/logos-icon/efficiency/${data.energyClass.toLowerCase()}.svg" alt="">`:``}
+        ${data.promoBadge?`<div class="promo-badge" style="background:${promo};">${data.promoBadge}</div>`:''}
+        <img src="${img}" alt="">
+      </div>
+      <div class="h-content">
+        ${data.pill?`<div class="h-pill" style="border-color:${pill};color:${pill};">${data.pill}</div>`:''}
+        <div class="h-title">${data.title||''}</div>
+        ${data.rating?`<div class="h-rating"><span class="star">★</span><span>${data.rating.value}</span><span class="count">(${data.rating.count} opiniones)</span></div>`:''}
+        ${data.minHistorico?`<div class="h-min-historico">Mínimo histórico</div>`:''}
+        <div class="h-price-info">
+          ${showDiscount?`<div class="h-discount-line"><span class="badge-discount">-${data.discountPct}%</span><span class="old-price">${formatOldPrice(data.priceOld)}</span></div>`:''}
+          <div class="h-new-price">${newPriceHTML}</div>
+        </div>
+      </div>
+      <div class="h-cta-col"><div class="cta">+</div></div>`;
+  }
+  mountEl.innerHTML='';
+  mountEl.appendChild(card);
+}
+
+// ===== PROXY IMAGEN =====
+async function fetchImageAsDataUrl(url){
+  if(!url||!url.startsWith('http'))return null;
+  const proxies=['https://api.allorigins.win/raw?url='+encodeURIComponent(url),'https://corsproxy.io/?'+encodeURIComponent(url),'https://images.weserv.nl/?url='+encodeURIComponent(url.replace(/^https?:\/\//,''))];
+  for(const p of proxies){
+    try{
+      const res=await Promise.race([fetch(p),new Promise((_,rej)=>setTimeout(()=>rej(),6000))]);
+      if(!res.ok)continue;
+      const blob=await res.blob();
+      if(blob.size<100)continue;
+      return await new Promise(r=>{const rd=new FileReader();rd.onload=e=>r(e.target.result);rd.onerror=()=>r(null);rd.readAsDataURL(blob);});
+    }catch(e){continue;}
+  }
+  return null;
+}
+
+// ===== API CALLS =====
+async function apiGet(url){ const r=await fetch(url,{headers:apiHeaders()}); return r.json(); }
+async function apiPost(url,body){ const r=await fetch(url,{method:'POST',headers:apiHeaders(),body:JSON.stringify(body)}); return r.json(); }
+async function apiPatch(url,body){ const r=await fetch(url,{method:'PATCH',headers:apiHeaders(),body:JSON.stringify(body)}); return r.json(); }
+async function apiDelete(url){ const r=await fetch(url,{method:'DELETE',headers:apiHeaders()}); return r.json(); }
+
+async function loadData(){
+  [dbEnvios, dbCards] = await Promise.all([apiGet('/api/envios'), apiGet('/api/cards')]);
+  renderAll();
+}
+
+// ===== RENDER UI =====
+function renderSidebar(){
+  const enviosList = document.getElementById('envios-list');
+  const allCount = dbCards.length;
+  const pendingAll = dbCards.filter(c=>c.status==='pending').length;
+  document.getElementById('count-all').textContent = allCount;
+  document.getElementById('count-all').className = 'envio-count'+(pendingAll>0?' has-pending':'');
+  const ungrouped = dbCards.filter(c=>!c.envioId);
+  const pendingUng = ungrouped.filter(c=>c.status==='pending').length;
+  document.getElementById('count-ungrouped').textContent = ungrouped.length;
+  document.getElementById('count-ungrouped').className = 'envio-count'+(pendingUng>0?' has-pending':'');
+  enviosList.innerHTML = dbEnvios.map(e=>{
+    const cards = dbCards.filter(c=>c.envioId===e.id);
+    const pending = cards.filter(c=>c.status==='pending').length;
+    return `<div class="envio-item${currentGroup===e.id?' active':''}" data-id="${e.id}" onclick="selectGroup('${e.id}')">
+      <span class="envio-name" title="${e.name}">${e.name}</span>
+      <span class="envio-count${pending>0?' has-pending':''}">${cards.length}</span>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.envio-item[data-id]').forEach(el=>{
+    el.classList.toggle('active', el.dataset.id===currentGroup);
+  });
+}
+
+function getFilteredCards(){
+  let cards = dbCards;
+  if(currentGroup==='ungrouped') cards = cards.filter(c=>!c.envioId);
+  else if(currentGroup!=='all') cards = cards.filter(c=>c.envioId===currentGroup);
+  if(currentFilter!=='all') cards = cards.filter(c=>c.status===currentFilter);
+  return cards;
+}
+
+function renderGrid(){
+  const grid = document.getElementById('cards-grid');
+  const cards = getFilteredCards();
+  const envio = dbEnvios.find(e=>e.id===currentGroup);
+  document.getElementById('group-title').textContent = currentGroup==='all'?'Todas las cards':currentGroup==='ungrouped'?'Sin grupo':(envio?.name||'Envío');
+  const hasValidated = dbCards.filter(c=>{
+    if(c.status!=='validated')return false;
+    if(currentGroup==='all')return true;
+    if(currentGroup==='ungrouped')return !c.envioId;
+    return c.envioId===currentGroup;
+  }).length>0;
+  document.getElementById('exportEnvioBtn').style.display = hasValidated?'':'none';
+  if(cards.length===0){
+    grid.innerHTML='<div class="empty-state"><p>No hay cards en esta vista</p></div>';
+    return;
+  }
+  grid.innerHTML = cards.map(c=>{
+    const d = c.data;
+    const fmt = formatPrice(d.priceNew||0);
+    const priceStr = fmt.showCents?fmt.intPart+','+fmt.cents+'€':fmt.intPart+'€';
+    const statusLabel = {pending:'Pendiente',validated:'Validada',discarded:'Descartada'}[c.status];
+    const imgSrc = d.image&&d.image.startsWith('data:')?d.image:placeholderImg(d.title);
+    const cdnBadge = c.cdnUrl?`<a href="${c.cdnUrl}" target="_blank" style="font-size:10px;color:var(--orange);text-decoration:none;display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${c.cdnUrl}">↗ CDN</a>`:'';
+    return `<div class="card-thumb" onclick="openReview('${c.id}')">
+      <div class="card-thumb-img"><img src="${imgSrc}" alt=""></div>
+      <div class="card-thumb-body">
+        <div class="card-thumb-title">${d.title||'—'}</div>
+        <div class="card-thumb-price">${priceStr}</div>
+        <div class="card-thumb-footer">
+          <span class="status-badge status-${c.status}">${statusLabel}</span>
+          <span class="card-thumb-format">${d.format||'vertical'}</span>
+        </div>
+        ${cdnBadge}
+      </div>
+    </div>`;
+  }).join('');
+  const pending = dbCards.filter(c=>c.status==='pending').length;
+  const validated = dbCards.filter(c=>c.status==='validated').length;
+  document.getElementById('topbar-stats').textContent = `${pending} pendientes · ${validated} validadas`;
+}
+
+function renderAll(){ renderSidebar(); renderGrid(); }
+
+// ===== SELECCIÓN =====
+function selectGroup(id){ currentGroup=id; currentFilter='all'; document.querySelectorAll('.filter-tab').forEach((t,i)=>t.classList.toggle('active',i===0)); renderAll(); }
+function setFilter(f,btn){ currentFilter=f; document.querySelectorAll('.filter-tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active'); renderGrid(); }
+
+// ===== MODALES ENVÍO =====
+function openNuevoEnvioModal(){ document.getElementById('nuevoEnvioModal').classList.add('open'); document.getElementById('nuevoEnvioName').focus(); }
+function closeNuevoEnvioModal(){ document.getElementById('nuevoEnvioModal').classList.remove('open'); document.getElementById('nuevoEnvioName').value=''; }
+async function crearEnvio(){
+  const name=document.getElementById('nuevoEnvioName').value.trim();
+  if(!name)return;
+  await apiPost('/api/envios',{name});
+  closeNuevoEnvioModal();
+  await loadData();
+}
+document.getElementById('nuevoEnvioName').addEventListener('keydown',e=>{ if(e.key==='Enter')crearEnvio(); if(e.key==='Escape')closeNuevoEnvioModal(); });
+
+// ===== MODAL AÑADIR CARD =====
+function openAddCardModal(){
+  const sel=document.getElementById('ac-envio');
+  sel.innerHTML='<option value="">— Sin grupo —</option>'+dbEnvios.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+  if(currentGroup!=='all'&&currentGroup!=='ungrouped')sel.value=currentGroup;
+  document.getElementById('addCardModal').classList.add('open');
+  document.getElementById('ac-title').focus();
+}
+function closeAddCardModal(){ document.getElementById('addCardModal').classList.remove('open'); }
+async function addCard(){
+  const title=document.getElementById('ac-title').value.trim();
+  if(!title)return;
+  await apiPost('/api/cards',{
+    title, format:document.getElementById('ac-format').value,
+    priceNew:document.getElementById('ac-priceNew').value,
+    priceOld:document.getElementById('ac-priceOld').value||undefined,
+    discountPct:document.getElementById('ac-discountPct').value||undefined,
+    imageUrl:document.getElementById('ac-imageUrl').value.trim()||undefined,
+    envioId:document.getElementById('ac-envio').value||undefined,
+    productId:document.getElementById('ac-productId').value.trim()||undefined,
+  });
+  closeAddCardModal();
+  ['ac-title','ac-priceNew','ac-priceOld','ac-discountPct','ac-imageUrl','ac-productId'].forEach(id=>document.getElementById(id).value='');
+  await loadData();
+}
+
+// ===== REVIEW PANEL =====
+async function openReview(cardId){
+  reviewingCardId=cardId;
+  const card=dbCards.find(c=>c.id===cardId);
+  if(!card)return;
+  const d=card.data;
+  document.getElementById('review-title').textContent=d.title||'Card sin título';
+  document.getElementById('review-id-label').textContent=(card.productId?`SKU: ${card.productId} · `:'')+`ID: ${card.id}`;
+  const list=getFilteredCards();
+  const idx=list.findIndex(c=>c.id===cardId);
+  document.getElementById('review-nav').textContent=`${idx+1} de ${list.length}`;
+  // Mostrar URL del CDN si ya está validada
+  const cdnInfo=document.getElementById('review-cdn-info');
+  if(card.cdnUrl){ cdnInfo.style.display='block'; cdnInfo.innerHTML=`<a href="${card.cdnUrl}" target="_blank" style="color:var(--orange);font-size:12px;word-break:break-all;">↗ ${card.cdnUrl}</a>`; }
+  else{ cdnInfo.style.display='none'; }
+  document.getElementById('r-imageUrl').value=d.imageUrl||'';
+  document.getElementById('r-title').value=d.title||'';
+  document.getElementById('r-format').value=d.format||'vertical';
+  document.getElementById('r-ratingValue').value=d.rating?.value||'';
+  document.getElementById('r-ratingCount').value=d.rating?.count||'';
+  document.getElementById('r-priceNew').value=d.priceNew||'';
+  document.getElementById('r-priceOld').value=d.priceOld||'';
+  document.getElementById('r-discountPct').value=d.discountPct||'';
+  document.getElementById('r-pill').value=d.pill||'';
+  document.getElementById('r-promoBadge').value=d.promoBadge||'';
+  document.getElementById('r-energyClass').value=d.energyClass||'';
+  document.getElementById('r-minHistorico').value=d.minHistorico?'1':'0';
+  document.getElementById('r-shadow').value=d.shadow===false?'0':'1';
+  document.getElementById('r-promoBadgeColor').value=d.promoBadgeColor||'#FF6000';
+  document.getElementById('r-pillColor').value=d.pillColor||'#1A1A1A';
+  reviewImageCache=d.image||null;
+  document.getElementById('reviewOverlay').classList.add('open');
+  updateReviewPreview();
+  if(!reviewImageCache&&d.imageUrl){
+    document.getElementById('r-imageUrl').style.borderColor='#FFB400';
+    const dataUrl=await fetchImageAsDataUrl(d.imageUrl);
+    if(dataUrl){
+      reviewImageCache=dataUrl;
+      await apiPatch(`/api/cards/${cardId}`,{data:{image:dataUrl}});
+      const c=dbCards.find(c=>c.id===cardId);
+      if(c)c.data.image=dataUrl;
+      updateReviewPreview();
+      document.getElementById('r-imageUrl').style.borderColor='#1D8A3D';
+    } else { document.getElementById('r-imageUrl').style.borderColor='#BF0019'; }
+  }
+}
+
+function getReviewData(){
+  const rv=document.getElementById('r-ratingValue').value.trim();
+  const rc=document.getElementById('r-ratingCount').value.trim();
+  return {
+    format:document.getElementById('r-format').value,
+    image:reviewImageCache||null,
+    imageUrl:document.getElementById('r-imageUrl').value.trim()||null,
+    title:document.getElementById('r-title').value,
+    pill:document.getElementById('r-pill').value.trim()||null,
+    rating:rv?{value:rv,count:rc}:null,
+    priceNew:parseFloat(document.getElementById('r-priceNew').value)||0,
+    priceOld:parseFloat(document.getElementById('r-priceOld').value)||null,
+    discountPct:parseFloat(document.getElementById('r-discountPct').value)||null,
+    minHistorico:document.getElementById('r-minHistorico').value==='1',
+    promoBadge:document.getElementById('r-promoBadge').value.trim()||null,
+    energyClass:document.getElementById('r-energyClass').value||null,
+    shadow:document.getElementById('r-shadow').value!=='0',
+    promoBadgeColor:document.getElementById('r-promoBadgeColor').value,
+    pillColor:document.getElementById('r-pillColor').value,
+  };
+}
+
+function updateReviewPreview(){
+  const data=getReviewData();
+  const mount=document.getElementById('review-preview-mount');
+  renderCard(data,mount);
+  const cardEl=mount.querySelector('.card');
+  if(cardEl&&data.format==='horizontal'){
+    const scale=280/650;
+    mount.style.transform=`scale(${scale})`;
+    mount.style.transformOrigin='top center';
+    mount.style.marginBottom=`-${(220*(1-scale))}px`;
+  } else {
+    mount.style.transform='scale(0.85)';
+    mount.style.transformOrigin='top center';
+    mount.style.marginBottom='-60px';
+  }
+}
+
+document.querySelectorAll('#reviewOverlay input, #reviewOverlay select').forEach(el=>{
+  el.addEventListener('input',updateReviewPreview);
+  el.addEventListener('change',updateReviewPreview);
+});
+
+document.getElementById('r-imageUrl').addEventListener('change',async(e)=>{
+  const url=e.target.value.trim();
+  if(!url){reviewImageCache=null;updateReviewPreview();return;}
+  e.target.style.borderColor='#FFB400';
+  const dataUrl=await fetchImageAsDataUrl(url);
+  if(dataUrl){reviewImageCache=dataUrl;e.target.style.borderColor='#1D8A3D';}
+  else{reviewImageCache=null;e.target.style.borderColor='#BF0019';}
+  updateReviewPreview();
+});
+
+function closeReview(){ document.getElementById('reviewOverlay').classList.remove('open'); reviewingCardId=null; reviewImageCache=null; }
+
+async function validateCard(){
+  const btn=document.querySelector('.btn-validate');
+  btn.textContent='Renderizando…';btn.disabled=true;
+  try{
+    const data=getReviewData();
+    const result=await apiPost(`/api/cards/${reviewingCardId}/validate`,{data});
+    if(result.error)throw new Error(result.error);
+    closeReview();
+    await loadData();
+    // Mostrar brevemente la URL del CDN
+    if(result.cdnUrl) alert(`✅ Card publicada:
+${result.cdnUrl}`);
+  }catch(e){
+    alert('Error al validar: '+e.message);
+  }finally{
+    btn.textContent='✓ Validar y publicar';btn.disabled=false;
+  }
+}
+
+async function discardCard(){
+  await apiPatch(`/api/cards/${reviewingCardId}`,{status:'discarded'});
+  closeReview();
+  await loadData();
+}
+
+async function exportEnvio(){
+  alert('Las cards validadas ya están en el CDN con sus URLs permanentes.
+
+Copia las URLs desde cada card validada (botón ↗ CDN) o consúltalas en n8n vía GET /api/cards?status=validated');
+}
+
+// ===== CERRAR AL CLICK FUERA =====
+document.getElementById('reviewOverlay').addEventListener('click',e=>{ if(e.target===e.currentTarget)closeReview(); });
+document.getElementById('nuevoEnvioModal').addEventListener('click',e=>{ if(e.target===e.currentTarget)closeNuevoEnvioModal(); });
+document.getElementById('addCardModal').addEventListener('click',e=>{ if(e.target===e.currentTarget)closeAddCardModal(); });
+
+// ===== INIT =====
+loadData();
+</script>
+</body>
+</html>
